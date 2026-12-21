@@ -1,1 +1,93 @@
-
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gorilla Man VR</title><style>body{margin:0;background:#17243a;color:white;font:16px system-ui}canvas{display:block}#hud{position:absolute;top:10px;left:10px;z-index:2;background:#14223ddd;padding:14px;border-radius:12px;max-width:340px}button{padding:9px;margin:3px;border:0;border-radius:8px;background:#ffc640;color:#15213a;font-weight:bold}#VRButton{bottom:16px!important}</style></head><body><div id="hud"><b>Gorilla Man VR — Movement Update</b><p id="stats"></p><small>Quest: push the ground or walls with your hands to move. Left stick assists, right stick turns, trigger webs, grip punches. Desktop: WASD, drag to look, hold Space to swing, F to punch.</small><br><button id="reset">Respawn</button><button id="pvp">PvP OFF</button><p><small>Single-player prototype. Multiplayer not yet connected.</small></p></div><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script><script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import {VRButton} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/webxr/VRButton.js';
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,500), renderer=new T.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;document.body.appendChild(renderer.domElement);document.body.appendChild(VRButton.createButton(renderer));
+const rig=new T.Group();scene.add(rig);rig.add(camera);camera.position.y=1.6;scene.background=new T.Color(0x91d8ff);scene.fog=new T.FogExp2(0x91d8ff,.009);scene.add(new T.HemisphereLight(0xd8f3ff,0x8b785b,2.1));const sun=new T.DirectionalLight(0xffedcb,2.4);sun.position.set(30,60,20);scene.add(sun);
+const mats={};function mat(c){return mats[c]??=new T.MeshStandardMaterial({color:c,flatShading:true});}function box(x,y,z,a,b,c,color,parent=scene){const m=new T.Mesh(new T.BoxGeometry(a,b,c),mat(color));m.position.set(x,y,z);parent.add(m);return m;}
+box(0,-.18,0,220,.35,220,0x586474);const buildings=[];let seed=54;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+const colors=[0xe7a86a,0x7faec5,0xb49ac9,0xd7bf79,0x88b4a1];for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){if(x===0||z===0)continue;let X=x*22,Z=z*22,h=8+rand()*29,c=colors[Math.floor(rand()*colors.length)];let m=box(X,h/2,Z,14,h,14,c);buildings.push(m);box(X,h+.25,Z,14.6,.5,14.6,0x667586);for(let y=3;y<h-1;y+=4)for(let k=-4;k<=4;k+=4){box(X+k,y,Z+7.02,2,1.8,.06,0x496d88);box(X+7.02,y,Z+k,.06,1.8,2,0x496d88);}}
+// A safe-zone plaza and an original blocky gorilla boss.
+box(0,.02,0,12,.04,12,0x66b6a4);const boss=new T.Group();scene.add(boss);box(0,1.1,0,1.3,1.5,.8,0x497c43,boss);box(0,2.05,0,.95,.7,.8,0x699d50,boss);box(-.9,1.1,0,.5,1.4,.55,0x456d3c,boss);box(.9,1.1,0,.5,1.4,.55,0x456d3c,boss);box(-.23,2.1,.42,.17,.14,.05,0xffd447,boss);box(.23,2.1,.42,.17,.14,.05,0xffd447,boss);box(0,1.6,-.5,.25,.6,.5,0x344f35,boss);
+let hp=100,coins=0,pvp=false,vel=new T.Vector3(),anchor=null,webHand=-1,webLine=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3()]),new T.LineBasicMaterial({color:0xffffff}));scene.add(webLine);webLine.visible=false;
+const hands=[],keys={},ray=new T.Raycaster(),v=new T.Vector3(),clock=new T.Clock();let yaw=0,pitch=0,drag=false,lastX=0,lastY=0,mouseSwing=false,lastPunch=0,prevHands=[null,null],time=0,spawnTime=0;rig.position.set(0,0,8);boss.position.set(0,0,-20);
+for(let i=0;i<2;i++){let c=renderer.xr.getController(i);rig.add(c);hands.push(c);let hand=box(0,0,-.12,.18,.18,.3,0xd83736,c);c.addEventListener('selectstart',()=>{shoot(i);});c.addEventListener('selectend',()=>{if(webHand===i)release();});c.addEventListener('squeezestart',()=>punch(c));}
+function shoot(i){let c=hands[i],q=new T.Quaternion();c.getWorldQuaternion(q);let o=new T.Vector3();c.getWorldPosition(o);ray.set(o,new T.Vector3(0,0,-1).applyQuaternion(q));let hit=ray.intersectObjects(buildings,false)[0];if(hit&&hit.distance<65){anchor=hit.point.clone();webHand=i;webLine.visible=true;}}
+function release(){anchor=null;webHand=-1;webLine.visible=false;}
+function punch(c){if(time-lastPunch<.35)return;lastPunch=time;let p=new T.Vector3();if(c)c.getWorldPosition(p);else camera.getWorldPosition(p);if(hp>0&&p.distanceTo(boss.position.clone().add(new T.Vector3(0,1.2,0)))<3){hp=Math.max(0,hp-10);if(!hp){coins+=500;boss.visible=false;spawnTime=time+20;}}}
+function reset(){rig.position.set(0,0,8);vel.set(0,0,0);prevHands=[null,null];release();}document.querySelector('#reset').onclick=reset;document.querySelector('#pvp').onclick=()=>{pvp=!pvp;document.querySelector('#pvp').textContent='PvP '+(pvp?'ON':'OFF');};
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyF'&&!e.repeat)punch();if(e.code==='Space')e.preventDefault();});addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')release();});addEventListener('blur',()=>{for(let k in keys)keys[k]=false;release();});
+renderer.domElement.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;lastY=e.clientY;});addEventListener('pointerup',()=>drag=false);addEventListener('pointermove',e=>{if(!drag||renderer.xr.isPresenting)return;yaw-=(e.clientX-lastX)*.004;pitch=Math.max(-1.3,Math.min(1.3,pitch-(e.clientY-lastY)*.004));lastX=e.clientX;lastY=e.clientY;});
+function desktopWeb(){let o=new T.Vector3(),d=new T.Vector3();camera.getWorldPosition(o);camera.getWorldDirection(d);ray.set(o,d);let hit=ray.intersectObjects(buildings,false)[0];if(hit&&hit.distance<65){anchor=hit.point.clone();webHand=2;webLine.visible=true;}}
+// Movement v2: hand tracking in rig space avoids counting the rig's own motion.
+const UP=new T.Vector3(0,1,0), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const HAND_RADIUS=.16, BODY_RADIUS=.32, BODY_HEIGHT=1.45;
+const solids=buildings.map(b=>{const p=b.geometry.parameters;return new T.Box3(new T.Vector3(b.position.x-p.width/2,0,b.position.z-p.depth/2),new T.Vector3(b.position.x+p.width/2,p.height,b.position.z+p.depth/2));});
+function contact(p){
+  let best=null,depth=0;
+  if(p.y<HAND_RADIUS){depth=HAND_RADIUS-p.y;best=UP.clone();}
+  for(const b of solids){
+    if(p.x<b.min.x-HAND_RADIUS||p.x>b.max.x+HAND_RADIUS||p.z<b.min.z-HAND_RADIUS||p.z>b.max.z+HAND_RADIUS||p.y>b.max.y+HAND_RADIUS)continue;
+    const q=p.clone().clamp(b.min,b.max), n=p.clone().sub(q), d=n.length();
+    if(d>0&&d<HAND_RADIUS&&HAND_RADIUS-d>depth){depth=HAND_RADIUS-d;best=n.multiplyScalar(1/d);}
+    else if(d===0){const faces=[[p.x-b.min.x,new T.Vector3(-1,0,0)],[b.max.x-p.x,new T.Vector3(1,0,0)],[b.max.y-p.y,UP.clone()],[p.z-b.min.z,new T.Vector3(0,0,-1)],[b.max.z-p.z,new T.Vector3(0,0,1)]];faces.sort((a,b)=>a[0]-b[0]);if(faces[0][0]+HAND_RADIUS>depth){depth=faces[0][0]+HAND_RADIUS;best=faces[0][1];}}
+  }return best;
+}
+// Axis-separated body collision, with small substeps to reduce tunneling.
+function moveBody(delta){
+  const steps=Math.max(1,Math.ceil(delta.length()/.12));
+  const d=delta.clone().multiplyScalar(1/steps);
+  for(let k=0;k<steps;k++)for(const axis of ['x','z','y']){
+    const n=rig.position.clone();n[axis]+=d[axis];
+    if(n.y<0){rig.position.y=0;vel.y=0;continue;}
+    let blocked=false;
+    for(const b of solids){if(n.y<b.max.y-.015&&n.y+BODY_HEIGHT>b.min.y&&n.x>b.min.x-BODY_RADIUS&&n.x<b.max.x+BODY_RADIUS&&n.z>b.min.z-BODY_RADIUS&&n.z<b.max.z+BODY_RADIUS){blocked=true;break;}}
+    if(blocked){vel[axis]=0;}else rig.position[axis]=n[axis];
+  }
+}
+let wasXR=false, snapReady=true;
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.05);time+=dt;const xr=renderer.xr.isPresenting;
+ if(xr!==wasXR){prevHands=[null,null];vel.set(0,0,0);wasXR=xr;}
+ let move=new T.Vector3(), supported=false, pushes=new T.Vector3(), contacts=0;
+ if(!xr){camera.rotation.set(pitch,yaw,0,'YXZ');if(keys.KeyW)move.z--;if(keys.KeyS)move.z++;if(keys.KeyA)move.x--;if(keys.KeyD)move.x++;move.applyAxisAngle(UP,yaw);if(keys.Space&&!anchor)desktopWeb();}
+ else{
+   camera.rotation.set(0,0,0);const session=renderer.xr.getSession();
+   for(const src of session.inputSources){if(!src.gamepad)continue;const a=src.gamepad.axes,ax=a[2]||0,ay=a[3]||0;
+    if(src.handedness==='left'&&Math.hypot(ax,ay)>.18){move.x+=ax;move.z+=ay;}
+    if(src.handedness==='right'){if(Math.abs(ax)<.3)snapReady=true;if(Math.abs(ax)>.7&&snapReady){rig.rotation.y-=Math.sign(ax)*Math.PI/6;snapReady=false;}}
+   }
+   move.applyAxisAngle(UP,rig.rotation.y);
+   for(let i=0;i<2;i++){
+     const c=hands[i];if(!c.visible){prevHands[i]=null;continue;}
+     const p=c.getWorldPosition(new T.Vector3());const normal=contact(p);
+     // Controller positions are local to the rig, so player motion is not mistaken for a stroke.
+     const local=c.position.clone();
+     if(normal&&prevHands[i]){
+       const stroke=prevHands[i].clone().sub(local).applyQuaternion(rig.quaternion);
+       if(stroke.length()<.35){const inward=stroke.dot(normal);if(inward<0)stroke.addScaledVector(normal,-inward);
+         if(stroke.lengthSq()>0){pushes.add(stroke);contacts++;}
+       }
+       supported=true;
+     }prevHands[i]=local;
+   }
+ }
+ if(move.length()>1)move.normalize();
+ // Stick assist is deliberately separate from arm propulsion.
+ const assist=xr?3.2:6, blend=1-Math.exp(-dt*(xr?2.5:8));
+ if(move.lengthSq()>0){vel.x+=(move.x*assist-vel.x)*blend;vel.z+=(move.z*assist-vel.z)*blend;}
+ else {const drag=Math.exp(-dt*(supported?3:.35));vel.x*=drag;vel.z*=drag;}
+ if(contacts){pushes.multiplyScalar(1/contacts);const impulse=pushes.multiplyScalar(.8/Math.max(dt,.008));
+   if(impulse.length()>7)impulse.setLength(7);
+   // Smooth velocity changes and preserve momentum when hands leave surfaces.
+   vel.lerp(impulse,1-Math.exp(-dt*12));
+ }
+ vel.y-=9.8*dt;
+ if(anchor){let p=new T.Vector3();if(webHand<2)hands[webHand].getWorldPosition(p);else camera.getWorldPosition(p);let pull=anchor.clone().sub(p),dist=pull.length();if(dist>1){pull.normalize();vel.addScaledVector(pull,Math.min(22,dist*1.3)*dt);}webLine.geometry.setFromPoints([p,anchor]);webLine.geometry.attributes.position.needsUpdate=true;webLine.frustumCulled=false;}
+ const speed=vel.length();if(speed>12)vel.multiplyScalar(12/speed);
+ moveBody(vel.clone().multiplyScalar(dt));
+ if(hp>0){let target=rig.position.clone();target.y=0;let d=target.sub(boss.position);d.y=0;if(d.length()>3&&d.length()<35){boss.position.addScaledVector(d.normalize(),dt*1.8);boss.rotation.y=Math.atan2(d.x,d.z);}}else if(time>spawnTime){hp=100;boss.visible=true;boss.position.set(0,0,-20);}
+let night=(Math.sin(time/45)+1)/2;scene.background.setHSL(.59,.65,.18+.55*night);scene.fog.color.copy(scene.background);sun.intensity=.6+1.8*night;
+document.querySelector('#stats').textContent=`Coins: ${coins} | Gator Kong: ${hp?hp+' HP':'Defeated'}`;renderer.render(scene,camera);});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script></body></html>
